@@ -1,0 +1,18 @@
+# أسرار وبيانات التشغيل المحلي
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# بايثون
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# واجهة React المحلية
+frontend/node_modules/
+# frontend/dist/ يُرفق عمداً مع الحزمة (تشغيل دون Node)
+# wheels/ تُنشأ بـ make_offline_bundle (لا تُحفظ في git)
+wheels/

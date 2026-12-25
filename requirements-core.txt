@@ -1,0 +1,7 @@
+# ما تحتاجه القارئات وقواعد البيانات فقط (بلا مكتبة تيليغرام). حافظ على تطابق الأسطر مع requirements.txt (يفحصه tests/test_local_backend.py).
+# يتطلب Python 3.12 فأعلى.
+pdfplumber>=0.11.10,<0.12
+numpy>=2.5.5,<3
+beautifulsoup4>=4.15.0,<5
+pandas>=3.1.2,<4
+lxml>=6.2.1,<7

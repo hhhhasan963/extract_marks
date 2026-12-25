@@ -1,0 +1,82 @@
+name: extract-marks
+
+on:
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "معالجة آخر N رسالة من كل قناة (0 = الجديد فقط)"
+        default: "0"
+  schedule:
+    - cron: "17 */6 * * *"
+
+concurrency:
+  group: extract
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  extract:
+    if: github.event.repository.private   # حماية: لا يعمل إن صار المستودع عاماً
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BOT_DATA_DIR: ${{ github.workspace }}/state
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - run: pip install -q -r requirements-cloud.txt
+
+      - name: Restore data
+        run: |
+          mkdir -p state
+          code=0
+          git ls-remote --exit-code --heads origin data >/dev/null || code=$?
+          if [ "$code" = 0 ]; then
+            git fetch --depth=1 origin data
+            git archive FETCH_HEAD | tar -x -C state
+          elif [ "$code" != 2 ]; then
+            exit "$code"   # خطأ شبكة: لا نكمل كي لا نمسح البيانات
+          fi
+
+      - name: Extract
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+          TG_SESSION: ${{ secrets.TG_SESSION }}
+          CHANNELS: ${{ secrets.CHANNELS }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+          BACKFILL: ${{ inputs.backfill }}
+        run: python cloud/run.py
+
+      - name: Save data
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import glob, sqlite3
+          for db in glob.glob("state/*.db"):
+              c = sqlite3.connect(db); c.execute("PRAGMA wal_checkpoint(TRUNCATE)"); c.close()
+          PY
+          cd state
+          git init -q -b data
+          git add -f -- cloud_state.json $(ls *.db 2>/dev/null)
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm data
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+
+      - name: Continue if files remain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f state/more.flag ]; then
+            gh workflow run extract.yml --ref "$GITHUB_REF_NAME"
+          fi
